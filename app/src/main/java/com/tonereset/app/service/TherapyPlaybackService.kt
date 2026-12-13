@@ -143,6 +143,18 @@ class TherapyPlaybackService : Service() {
         focusRequest = req
         val granted = audioManager.requestAudioFocus(req)
         if (granted != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
+            val fallbackNotif = buildNotification(activeSettings, 0L, isPlaying = false)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                startForeground(
+                    NOTIFICATION_ID,
+                    fallbackNotif,
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
+                )
+            } else {
+                startForeground(NOTIFICATION_ID, fallbackNotif)
+            }
+            stopForeground(STOP_FOREGROUND_REMOVE)
+            stopSelf()
             return
         }
 

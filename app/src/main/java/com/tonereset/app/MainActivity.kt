@@ -35,7 +35,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.tonereset.app.ui.ToneResetViewModel
 import com.tonereset.app.ui.screens.CalibrateScreen
+import com.tonereset.app.ui.screens.CalibrationWizardDialog
 import com.tonereset.app.ui.screens.LogScreen
+import com.tonereset.app.ui.screens.LoudnessMatchWizardDialog
+import com.tonereset.app.ui.screens.PitchMatchWizardDialog
 import com.tonereset.app.ui.screens.TherapyScreen
 import com.tonereset.app.ui.screens.TuneScreen
 import com.tonereset.app.ui.theme.ToneColors
@@ -70,6 +73,11 @@ private fun ToneResetApp(vm: ToneResetViewModel = viewModel()) {
     val auditionEar by vm.auditionEar.collectAsStateWithLifecycle()
     val tuneEar by vm.tuneEar.collectAsStateWithLifecycle()
     val tuneAuditionLevel by vm.tuneAuditionLevel.collectAsStateWithLifecycle()
+    val pitchMatchState by vm.pitchMatchState.collectAsStateWithLifecycle()
+    val calibrationState by vm.calibrationState.collectAsStateWithLifecycle()
+    val loudnessMatchState by vm.loudnessMatchState.collectAsStateWithLifecycle()
+    val pendingMatchedSlDb by vm.pendingMatchedSlDb.collectAsStateWithLifecycle()
+    val pendingMatchedSlFreqHz by vm.pendingMatchedSlFreqHz.collectAsStateWithLifecycle()
 
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
     val context = LocalContext.current
@@ -101,7 +109,10 @@ private fun ToneResetApp(vm: ToneResetViewModel = viewModel()) {
                 NavTab.entries.forEachIndexed { idx, tab ->
                     NavigationBarItem(
                         selected = selectedTab == idx,
-                        onClick = { selectedTab = idx },
+                        onClick = {
+                            vm.stopAudition()
+                            selectedTab = idx
+                        },
                         icon = { Icon(tab.icon, contentDescription = tab.label) },
                         label = { Text(tab.label) },
                         colors = NavigationBarItemDefaults.colors(
@@ -148,7 +159,8 @@ private fun ToneResetApp(vm: ToneResetViewModel = viewModel()) {
                     onFreqChange = { ear, hz -> vm.setEarTinnitusFreqHz(ear, hz) },
                     onNudgeFreq = { ear, delta -> vm.nudgeEarTinnitusFreqHz(ear, delta) },
                     onToggleRefTone = { vm.toggleReferenceAudition(it) },
-                    onStopAudition = { vm.stopAudition() }
+                    onStopAudition = { vm.stopAudition() },
+                    onStartGuidedMatch = { vm.startGuidedPitchMatch(it) }
                 )
 
                 NavTab.CALIBRATE -> CalibrateScreen(
@@ -162,17 +174,80 @@ private fun ToneResetApp(vm: ToneResetViewModel = viewModel()) {
                     onToggleLinkEars = { vm.setLinkEarGains(it) },
                     onApplyFlat = { vm.applyFlatGains() },
                     onApplyAudiogramPreset = { vm.applyAudiogramPreset() },
-                    onSetNoiseBalance = { l, r -> vm.setNoiseBalance(l, r) }
+                    onSetNoiseBalance = { l, r -> vm.setNoiseBalance(l, r) },
+                    onStartGuidedCalibration = { vm.startGuidedCalibration() }
                 )
 
                 NavTab.LOG -> LogScreen(
                     sessions = sessions,
                     symptoms = symptoms,
+                    pendingMatchedSlDb = pendingMatchedSlDb,
+                    pendingMatchedSlFreqHz = pendingMatchedSlFreqHz,
+                    onStartLoudnessMatch = { vm.startLoudnessMatch() },
+                    onClearPendingLoudnessMatch = { vm.clearPendingLoudnessMatch() },
                     onSaveSymptom = { l, a, n -> vm.addSymptomEntry(l, a, n) },
                     onDeleteSymptom = { vm.deleteSymptomEntry(it) },
                     onDeleteSession = { vm.deleteSessionRecord(it) }
                 )
             }
         }
+    }
+
+    if (pitchMatchState.isActive) {
+        PitchMatchWizardDialog(
+            state = pitchMatchState,
+            isPlaying = isAuditioning,
+            auditionLevel = tuneAuditionLevel,
+            onAuditionLevelChange = { vm.setTuneAuditionLevel(it) },
+            onTogglePlayPause = { vm.togglePitchMatchPlayPause() },
+            onSelectListeningSlot = { vm.selectPitchMatchListeningSlot(it) },
+            onSelectPlaybackEar = { vm.setPitchMatchPlaybackEar(it) },
+            onSelectMaxCeiling = { vm.setPitchMatchMaxCeiling(it) },
+            onRespond = { vm.respondPitchMatch(it) },
+            onUndo = { vm.undoPitchMatch() },
+            onSelectOctave = { vm.selectPitchMatchOctave(it) },
+            onConfirmOctave = { vm.confirmPitchMatchOctave() },
+            onNextPass = { vm.startNextPitchMatchPass() },
+            onToggleRevealHz = { vm.togglePitchMatchRevealHz() },
+            onApplyResult = { vm.applyPitchMatchResult(it) },
+            onDismiss = { vm.dismissPitchMatch() }
+        )
+    }
+
+    if (calibrationState.isActive) {
+        CalibrationWizardDialog(
+            state = calibrationState,
+            isPlaying = isAuditioning,
+            masterVolume = settings.masterVolume,
+            onMasterVolumeChange = { vm.setMasterVolume(it) },
+            onTogglePlayPause = { vm.toggleCalibrationPlayPause() },
+            onSelectEar = { vm.selectCalibrationEar(it) },
+            onSelectStepDb = { vm.setCalibrationStepDb(it) },
+            onNudgeBalance = { vm.nudgeCalibrationBalance(it) },
+            onResetTone = { vm.resetCurrentCalibrationTone() },
+            onNextStep = { vm.nextCalibrationStep() },
+            onPreviousStep = { vm.previousCalibrationStep() },
+            onSelectEqualizeTone = { vm.selectEqualizeTone(it) },
+            onNudgeEqualizeLevel = { vm.nudgeEqualizeToneLevel(it) },
+            onSaveAndClose = { vm.applyCalibrationResult() },
+            onDismiss = { vm.dismissCalibration() }
+        )
+    }
+
+    if (loudnessMatchState.isActive) {
+        LoudnessMatchWizardDialog(
+            state = loudnessMatchState,
+            isPlaying = isAuditioning,
+            onSelectEar = { vm.selectLoudnessMatchEar(it) },
+            onNudgeDb = { vm.nudgeLoudnessMatchDb(it) },
+            onTogglePlayPause = { vm.toggleLoudnessMatchPlayPause() },
+            onLockThreshold = { vm.lockLoudnessMatchThreshold() },
+            onConfirmMatch = { vm.confirmLoudnessMatch() },
+            onBackToThreshold = { vm.backLoudnessMatchToThreshold() },
+            onToggleRevealDb = { vm.toggleLoudnessMatchRevealDb() },
+            onAttachResult = { vm.attachLoudnessMatchResult() },
+            onRedoTest = { vm.startLoudnessMatch() },
+            onDismiss = { vm.dismissLoudnessMatch() }
+        )
     }
 }

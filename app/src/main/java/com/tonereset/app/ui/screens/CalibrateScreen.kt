@@ -52,7 +52,8 @@ fun CalibrateScreen(
     onToggleLinkEars: (Boolean) -> Unit,
     onApplyFlat: () -> Unit,
     onApplyAudiogramPreset: () -> Unit,
-    onSetNoiseBalance: (Float?, Float?) -> Unit
+    onSetNoiseBalance: (Float?, Float?) -> Unit,
+    onStartGuidedCalibration: () -> Unit
 ) {
     val leftCrFreqs = ToneFrequencyCalculator.calculateCrFrequencies(
         settings.leftTinnitusFreqHz,
@@ -80,6 +81,41 @@ fun CalibrateScreen(
             style = MaterialTheme.typography.bodyMedium,
             color = ToneColors.TextSecondary
         )
+
+        // Guided Loudness Calibration Card
+        Card(
+            colors = CardDefaults.cardColors(containerColor = ToneColors.Surface),
+            shape = RoundedCornerShape(18.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .border(1.dp, ToneColors.CyanLower.copy(alpha = 0.45f), RoundedCornerShape(18.dp))
+        ) {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    text = "Guided Loudness Calibration",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = ToneColors.CyanLower
+                )
+                Text(
+                    text = "Step-by-step Left/Right centering for each tone (f1–f4), followed by equalizing overall softness across all four.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = ToneColors.TextSecondary
+                )
+                Button(
+                    onClick = onStartGuidedCalibration,
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = ToneColors.CyanLower,
+                        contentColor = ToneColors.Background
+                    )
+                ) {
+                    Text("Start Guided Calibration", fontWeight = FontWeight.Bold)
+                }
+            }
+        }
 
         // Controls & Presets Card
         Card(

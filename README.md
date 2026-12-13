@@ -19,11 +19,13 @@ An Android (Kotlin + Jetpack Compose) sound-therapy app implementing **Acoustic 
 - **Notched Pink Noise:**
   - Independent Left/Right 7-stage pink noise generators with cascaded RBJ biquad band-stop (notch) filters centered on each ear's target frequency (`0.5` or `1.0` octave width).
 - **Per-Ear Pitch Matching (`Tune`):**
-  - Logarithmic `200 Hz – 14,000 Hz` tuner with `±10 Hz / ±100 Hz` nudges, independent Left/Right isolation or linked pitch, dedicated audition loudness slider, and `½× / 1× / 2×` octave-confusion check.
+  - **Guided A/B Pitch Match:** User-paced 2AFC pairwise comparison (`Tone 1` vs `Tone 2`, plus `"Right in between"` and `"Can't hear Tone 2"`), optional contralateral ear playback, blinded exact-octave check, and multi-pass repeatability averaging.
+  - Manual logarithmic `200 Hz – 14,000 Hz` tuner with `±10 Hz / ±100 Hz` nudges, independent Left/Right isolation or linked pitch, dedicated audition loudness slider, and `½× / 1× / 2×` octave-confusion check.
 - **Per-Tone Loudness Calibration (`Calibrate`):**
-  - Independent Left/Right dB trim (`-24 dB` to `+12 dB`) for each of `f1–f4` with per-tone auditioning, `Flat (0 dB)` and `Left HF Boost` presets, plus Notched Noise L/R balance.
+  - **Guided Loudness Calibration:** Two-stage flow for Left/Right centering across `f1–f4` and cross-tone equal-loudness balancing (`1 dB` / `2 dB` steps) while keeping L/R differentials locked.
+  - Manual Left/Right dB trim (`-24 dB` to `+12 dB`) with per-tone auditioning, `Flat (0 dB)` and `Left HF Boost` presets, plus Notched Noise L/R balance.
 - **Background Playback & Tracking (`Log`):**
-  - `mediaPlayback` foreground service with ongoing notification controls, audio-focus handling, automatic pause on headphone disconnect, session timer, and daily loudness/annoyance check-ins with a trend chart.
+  - `mediaPlayback` foreground service with ongoing notification controls, audio-focus handling, automatic pause on headphone disconnect, session timer, daily loudness/annoyance check-ins with a trend chart, and an optional **Objective Loudness Match (`dB SL`)** using the Henry & Meikle ascending threshold-to-match protocol.
 
 ## Building
 

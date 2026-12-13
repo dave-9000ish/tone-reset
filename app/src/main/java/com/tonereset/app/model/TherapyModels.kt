@@ -127,5 +127,7 @@ data class SymptomEntry(
     val timestampMs: Long,
     val loudness: Int,
     val annoyance: Int,
-    val note: String
+    val note: String,
+    val matchedSlDb: Int? = null,
+    val matchedSlFreqHz: Float? = null
 )

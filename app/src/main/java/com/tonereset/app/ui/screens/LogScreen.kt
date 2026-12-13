@@ -23,6 +23,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
@@ -52,6 +53,10 @@ import kotlin.math.roundToInt
 fun LogScreen(
     sessions: List<SessionRecord>,
     symptoms: List<SymptomEntry>,
+    pendingMatchedSlDb: Int?,
+    pendingMatchedSlFreqHz: Float?,
+    onStartLoudnessMatch: () -> Unit,
+    onClearPendingLoudnessMatch: () -> Unit,
     onSaveSymptom: (Int, Int, String) -> Unit,
     onDeleteSymptom: (Long) -> Unit,
     onDeleteSession: (Long) -> Unit
@@ -150,6 +155,36 @@ fun LogScreen(
                     singleLine = true
                 )
 
+                if (pendingMatchedSlDb != null) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(ToneColors.SurfaceElevated, RoundedCornerShape(10.dp))
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        val freqTxt = pendingMatchedSlFreqHz?.let { " @ ${it.roundToInt()} Hz" } ?: ""
+                        Text(
+                            text = "Attached: +$pendingMatchedSlDb dB SL$freqTxt",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = ToneColors.AmberCenter,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            OutlinedButton(onClick = onStartLoudnessMatch) { Text("Redo") }
+                            OutlinedButton(onClick = onClearPendingLoudnessMatch) { Text("Clear") }
+                        }
+                    }
+                } else {
+                    OutlinedButton(
+                        onClick = onStartLoudnessMatch,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Measure Objective Loudness (dB SL)")
+                    }
+                }
+
                 Button(
                     onClick = {
                         onSaveSymptom(loudness, annoyance, note)
@@ -214,8 +249,9 @@ fun LogScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
+                        val slText = entry.matchedSlDb?.let { " • +$it dB SL" } ?: ""
                         Text(
-                            text = "Loudness ${entry.loudness}/10 • Annoyance ${entry.annoyance}/10",
+                            text = "Loudness ${entry.loudness}/10 • Annoyance ${entry.annoyance}/10$slText",
                             style = MaterialTheme.typography.bodyMedium,
                             fontWeight = FontWeight.SemiBold,
                             color = ToneColors.TextPrimary

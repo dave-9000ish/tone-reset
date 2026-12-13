@@ -44,13 +44,21 @@ class ToneResetRepository private constructor(context: Context) {
         saveSessions(updated)
     }
 
-    fun addSymptomEntry(loudness: Int, annoyance: Int, note: String) {
+    fun addSymptomEntry(
+        loudness: Int,
+        annoyance: Int,
+        note: String,
+        matchedSlDb: Int? = null,
+        matchedSlFreqHz: Float? = null
+    ) {
         val entry = SymptomEntry(
             id = System.currentTimeMillis(),
             timestampMs = System.currentTimeMillis(),
             loudness = loudness.coerceIn(1, 10),
             annoyance = annoyance.coerceIn(1, 10),
-            note = note.trim()
+            note = note.trim(),
+            matchedSlDb = matchedSlDb,
+            matchedSlFreqHz = matchedSlFreqHz
         )
         val updated = (listOf(entry) + _symptoms.value).take(200)
         _symptoms.value = updated
@@ -173,6 +181,8 @@ class ToneResetRepository private constructor(context: Context) {
                 put("loudness", e.loudness)
                 put("annoyance", e.annoyance)
                 put("note", e.note)
+                if (e.matchedSlDb != null) put("matchedSlDb", e.matchedSlDb)
+                if (e.matchedSlFreqHz != null) put("matchedSlFreqHz", e.matchedSlFreqHz.toDouble())
             })
         }
         prefs.edit().putString(KEY_SYMPTOMS, arr.toString()).apply()
@@ -189,7 +199,9 @@ class ToneResetRepository private constructor(context: Context) {
                     timestampMs = o.getLong("timestampMs"),
                     loudness = o.getInt("loudness"),
                     annoyance = o.getInt("annoyance"),
-                    note = o.optString("note", "")
+                    note = o.optString("note", ""),
+                    matchedSlDb = if (o.has("matchedSlDb")) o.getInt("matchedSlDb") else null,
+                    matchedSlFreqHz = if (o.has("matchedSlFreqHz")) o.getDouble("matchedSlFreqHz").toFloat() else null
                 )
             }
         }.getOrDefault(emptyList())

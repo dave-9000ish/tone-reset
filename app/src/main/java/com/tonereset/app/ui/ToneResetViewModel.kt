@@ -3,6 +3,16 @@ package com.tonereset.app.ui
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import com.tonereset.app.audio.AuditionEngine
+import com.tonereset.app.audio.BalanceDirection
+import com.tonereset.app.audio.CalibrationController
+import com.tonereset.app.audio.CalibrationUiState
+import com.tonereset.app.audio.LoudnessMatchController
+import com.tonereset.app.audio.LoudnessMatchPhase
+import com.tonereset.app.audio.LoudnessMatchUiState
+import com.tonereset.app.audio.PairwiseChoice
+import com.tonereset.app.audio.PitchMatchController
+import com.tonereset.app.audio.PitchMatchPhase
+import com.tonereset.app.audio.PitchMatchUiState
 import com.tonereset.app.audio.ToneFrequencyCalculator
 import com.tonereset.app.data.ToneResetRepository
 import com.tonereset.app.model.EarChannel
@@ -42,6 +52,24 @@ class ToneResetViewModel(application: Application) : AndroidViewModel(applicatio
     private val _auditionTarget = MutableStateFlow(-1)
     val auditionTarget: StateFlow<Int> = _auditionTarget.asStateFlow()
 
+    private val pitchMatchController = PitchMatchController()
+    private val _pitchMatchState = MutableStateFlow(PitchMatchUiState())
+    val pitchMatchState: StateFlow<PitchMatchUiState> = _pitchMatchState.asStateFlow()
+
+    private val calibrationController = CalibrationController()
+    private val _calibrationState = MutableStateFlow(CalibrationUiState())
+    val calibrationState: StateFlow<CalibrationUiState> = _calibrationState.asStateFlow()
+
+    private val loudnessMatchController = LoudnessMatchController()
+    private val _loudnessMatchState = MutableStateFlow(LoudnessMatchUiState())
+    val loudnessMatchState: StateFlow<LoudnessMatchUiState> = _loudnessMatchState.asStateFlow()
+
+    private val _pendingMatchedSlDb = MutableStateFlow<Int?>(null)
+    val pendingMatchedSlDb: StateFlow<Int?> = _pendingMatchedSlDb.asStateFlow()
+
+    private val _pendingMatchedSlFreqHz = MutableStateFlow<Float?>(null)
+    val pendingMatchedSlFreqHz: StateFlow<Float?> = _pendingMatchedSlFreqHz.asStateFlow()
+
     fun toggleTherapyPlayback() {
         val ctx = getApplication<Application>()
         if (playbackState.value.isPlaying) {
@@ -66,7 +94,11 @@ class ToneResetViewModel(application: Application) : AndroidViewModel(applicatio
 
     fun setMasterVolume(volume: Float) {
         repo.updateSettings { it.copy(masterVolume = volume) }
-        refreshLiveAudition()
+        if (_calibrationState.value.isActive && isAuditioning.value) {
+            playCalibrationCurrentTone(leadSilenceMs = 0)
+        } else {
+            refreshLiveAudition()
+        }
     }
 
     fun setCycleRateHz(rate: Float) {
@@ -93,7 +125,11 @@ class ToneResetViewModel(application: Application) : AndroidViewModel(applicatio
 
     fun setTuneAuditionLevel(level: Float) {
         _tuneAuditionLevel.value = level.coerceIn(0.05f, 1.0f)
-        refreshLiveAudition()
+        if (_pitchMatchState.value.isActive && isAuditioning.value) {
+            playWizardCurrentTone(leadSilenceMs = 0)
+        } else {
+            refreshLiveAudition()
+        }
     }
 
     fun setLinkEarPitch(link: Boolean) {
@@ -270,7 +306,15 @@ class ToneResetViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun addSymptomEntry(loudness: Int, annoyance: Int, note: String) {
-        repo.addSymptomEntry(loudness, annoyance, note)
+        repo.addSymptomEntry(
+            loudness = loudness,
+            annoyance = annoyance,
+            note = note,
+            matchedSlDb = _pendingMatchedSlDb.value,
+            matchedSlFreqHz = _pendingMatchedSlFreqHz.value
+        )
+        _pendingMatchedSlDb.value = null
+        _pendingMatchedSlFreqHz.value = null
     }
 
     fun deleteSymptomEntry(id: Long) {
@@ -279,6 +323,302 @@ class ToneResetViewModel(application: Application) : AndroidViewModel(applicatio
 
     fun deleteSessionRecord(id: Long) {
         repo.deleteSessionRecord(id)
+    }
+
+    fun startGuidedPitchMatch(ear: EarChannel) {
+        TherapyServiceController.pause(getApplication())
+        val next = pitchMatchController.start(targetEar = ear)
+        _pitchMatchState.value = next
+        _auditionTarget.value = -1
+        playWizardCurrentTone(leadSilenceMs = 200)
+    }
+
+    fun selectPitchMatchListeningSlot(slot: Int) {
+        val next = pitchMatchController.selectListeningSlot(slot)
+        _pitchMatchState.value = next
+        playWizardCurrentTone(leadSilenceMs = 60)
+    }
+
+    fun respondPitchMatch(choice: PairwiseChoice) {
+        val next = pitchMatchController.respond(choice)
+        _pitchMatchState.value = next
+        playWizardCurrentTone(leadSilenceMs = 200)
+    }
+
+    fun setPitchMatchPlaybackEar(ear: EarChannel) {
+        val next = pitchMatchController.setPlaybackEar(ear)
+        _pitchMatchState.value = next
+        if (isAuditioning.value) {
+            playWizardCurrentTone(leadSilenceMs = 60)
+        }
+    }
+
+    fun setPitchMatchMaxCeiling(ceilingHz: Float) {
+        val next = pitchMatchController.setMaxCeilingHz(ceilingHz)
+        _pitchMatchState.value = next
+        playWizardCurrentTone(leadSilenceMs = 200)
+    }
+
+    fun undoPitchMatch() {
+        val next = pitchMatchController.undo()
+        _pitchMatchState.value = next
+        playWizardCurrentTone(leadSilenceMs = 200)
+    }
+
+    fun selectPitchMatchOctave(index: Int) {
+        val next = pitchMatchController.selectOctave(index)
+        _pitchMatchState.value = next
+        playWizardCurrentTone(leadSilenceMs = 60)
+    }
+
+    fun confirmPitchMatchOctave() {
+        val next = pitchMatchController.confirmOctave()
+        _pitchMatchState.value = next
+        stopAudition()
+    }
+
+    fun startNextPitchMatchPass() {
+        val next = pitchMatchController.startNextPass()
+        _pitchMatchState.value = next
+        playWizardCurrentTone(leadSilenceMs = 200)
+    }
+
+    fun togglePitchMatchRevealHz() {
+        _pitchMatchState.value = pitchMatchController.toggleRevealHz()
+    }
+
+    fun togglePitchMatchPlayPause() {
+        if (isAuditioning.value) {
+            stopAudition()
+        } else {
+            playWizardCurrentTone(leadSilenceMs = 60)
+        }
+    }
+
+    fun applyPitchMatchResult(applyToBothLinked: Boolean) {
+        val state = _pitchMatchState.value
+        val matchedHz = state.recommendedHz
+        if (applyToBothLinked) {
+            repo.updateSettings { s ->
+                s.copy(
+                    linkEarPitch = true,
+                    leftTinnitusFreqHz = matchedHz,
+                    rightTinnitusFreqHz = matchedHz
+                )
+            }
+        } else {
+            repo.updateSettings { s ->
+                if (state.targetEar == EarChannel.RIGHT) {
+                    s.copy(linkEarPitch = false, rightTinnitusFreqHz = matchedHz)
+                } else {
+                    s.copy(linkEarPitch = false, leftTinnitusFreqHz = matchedHz)
+                }
+            }
+        }
+        dismissPitchMatch()
+    }
+
+    fun dismissPitchMatch() {
+        stopAudition()
+        _pitchMatchState.value = pitchMatchController.dismiss()
+    }
+
+    private fun playWizardCurrentTone(leadSilenceMs: Int = 0) {
+        val state = _pitchMatchState.value
+        if (!state.isActive) return
+        val freq = when (state.phase) {
+            PitchMatchPhase.PAIRWISE_AB ->
+                if (state.listeningSlot == 2) state.tone2Hz else state.tone1Hz
+            PitchMatchPhase.OCTAVE_CHECK ->
+                state.octaveOptions.getOrNull(state.selectedOctaveIndex)?.freqHz ?: state.tone1Hz
+            PitchMatchPhase.RESULT -> {
+                stopAudition()
+                return
+            }
+        }
+        auditionEngine.startOrUpdate(
+            leftFreqHz = freq,
+            rightFreqHz = freq,
+            leftDb = 0f,
+            rightDb = 0f,
+            masterVolume = _tuneAuditionLevel.value,
+            ear = state.playbackEar,
+            ceiling = 0.75f,
+            pulsed = true,
+            leadSilenceMs = leadSilenceMs
+        )
+    }
+
+    fun startGuidedCalibration() {
+        TherapyServiceController.pause(getApplication())
+        val s = settings.value
+        val leftFreqs = ToneFrequencyCalculator.calculateCrFrequencies(s.leftTinnitusFreqHz, s.spacingModel)
+        val rightFreqs = ToneFrequencyCalculator.calculateCrFrequencies(s.rightTinnitusFreqHz, s.spacingModel)
+        _calibrationState.value = calibrationController.start(leftFreqs, rightFreqs, s.toneGains)
+        _auditionTarget.value = -1
+        playCalibrationCurrentTone(leadSilenceMs = 180)
+    }
+
+    fun selectCalibrationEar(ear: EarChannel) {
+        _calibrationState.value = calibrationController.selectListeningEar(ear)
+        playCalibrationCurrentTone(leadSilenceMs = 60)
+    }
+
+    fun setCalibrationStepDb(step: Float) {
+        _calibrationState.value = calibrationController.setStepDb(step)
+    }
+
+    fun nudgeCalibrationBalance(direction: BalanceDirection) {
+        _calibrationState.value = calibrationController.nudgeBalance(direction)
+        playCalibrationCurrentTone(leadSilenceMs = 0)
+    }
+
+    fun resetCurrentCalibrationTone() {
+        _calibrationState.value = calibrationController.resetCurrentTone()
+        playCalibrationCurrentTone(leadSilenceMs = 0)
+    }
+
+    fun nextCalibrationStep() {
+        _calibrationState.value = calibrationController.nextStep()
+        playCalibrationCurrentTone(leadSilenceMs = 180)
+    }
+
+    fun previousCalibrationStep() {
+        _calibrationState.value = calibrationController.previousStep()
+        playCalibrationCurrentTone(leadSilenceMs = 180)
+    }
+
+    fun selectEqualizeTone(index: Int) {
+        _calibrationState.value = calibrationController.selectEqualizeTone(index)
+        playCalibrationCurrentTone(leadSilenceMs = 60)
+    }
+
+    fun nudgeEqualizeToneLevel(deltaDb: Float) {
+        _calibrationState.value = calibrationController.nudgeToneLevel(deltaDb)
+        playCalibrationCurrentTone(leadSilenceMs = 0)
+    }
+
+    fun toggleCalibrationPlayPause() {
+        if (isAuditioning.value) {
+            stopAudition()
+        } else {
+            playCalibrationCurrentTone(leadSilenceMs = 60)
+        }
+    }
+
+    fun applyCalibrationResult() {
+        val gains = _calibrationState.value.gains
+        repo.updateSettings { s ->
+            s.copy(
+                linkEarGains = false,
+                toneGains = gains
+            )
+        }
+        dismissCalibration()
+    }
+
+    fun dismissCalibration() {
+        stopAudition()
+        _calibrationState.value = calibrationController.dismiss()
+    }
+
+    private fun playCalibrationCurrentTone(leadSilenceMs: Int = 0) {
+        val state = _calibrationState.value
+        if (!state.isActive) return
+        val idx = state.toneIndex.coerceIn(0, 3)
+        val lFreq = state.leftFreqs.getOrElse(idx) { 6000f }
+        val rFreq = state.rightFreqs.getOrElse(idx) { 6000f }
+        val gain = state.gains[idx]
+        auditionEngine.startOrUpdate(
+            leftFreqHz = lFreq,
+            rightFreqHz = rFreq,
+            leftDb = gain.leftDb,
+            rightDb = gain.rightDb,
+            masterVolume = settings.value.masterVolume,
+            ear = state.listeningEar,
+            ceiling = 0.50f,
+            pulsed = true,
+            leadSilenceMs = leadSilenceMs
+        )
+    }
+
+    fun startLoudnessMatch() {
+        TherapyServiceController.pause(getApplication())
+        val ear = _tuneEar.value
+        val freq = settings.value.freqForEar(ear)
+        _loudnessMatchState.value = loudnessMatchController.start(ear, freq)
+        _auditionTarget.value = -1
+        playLoudnessCurrentTone(leadSilenceMs = 180)
+    }
+
+    fun selectLoudnessMatchEar(ear: EarChannel) {
+        val freq = settings.value.freqForEar(ear)
+        _loudnessMatchState.value = loudnessMatchController.selectEar(ear, freq)
+        playLoudnessCurrentTone(leadSilenceMs = 180)
+    }
+
+    fun nudgeLoudnessMatchDb(deltaDb: Float) {
+        _loudnessMatchState.value = loudnessMatchController.nudgeDb(deltaDb)
+        playLoudnessCurrentTone(leadSilenceMs = 0)
+    }
+
+    fun lockLoudnessMatchThreshold() {
+        _loudnessMatchState.value = loudnessMatchController.lockThreshold()
+        playLoudnessCurrentTone(leadSilenceMs = 180)
+    }
+
+    fun confirmLoudnessMatch() {
+        _loudnessMatchState.value = loudnessMatchController.confirmMatch()
+        stopAudition()
+    }
+
+    fun backLoudnessMatchToThreshold() {
+        _loudnessMatchState.value = loudnessMatchController.backToThreshold()
+        playLoudnessCurrentTone(leadSilenceMs = 180)
+    }
+
+    fun toggleLoudnessMatchRevealDb() {
+        _loudnessMatchState.value = loudnessMatchController.toggleRevealDb()
+    }
+
+    fun toggleLoudnessMatchPlayPause() {
+        if (isAuditioning.value) {
+            stopAudition()
+        } else {
+            playLoudnessCurrentTone(leadSilenceMs = 60)
+        }
+    }
+
+    fun attachLoudnessMatchResult() {
+        val state = _loudnessMatchState.value
+        _pendingMatchedSlDb.value = state.matchedSlDb
+        _pendingMatchedSlFreqHz.value = state.freqHz
+        dismissLoudnessMatch()
+    }
+
+    fun clearPendingLoudnessMatch() {
+        _pendingMatchedSlDb.value = null
+        _pendingMatchedSlFreqHz.value = null
+    }
+
+    fun dismissLoudnessMatch() {
+        stopAudition()
+        _loudnessMatchState.value = loudnessMatchController.dismiss()
+    }
+
+    private fun playLoudnessCurrentTone(leadSilenceMs: Int = 0) {
+        val state = _loudnessMatchState.value
+        if (!state.isActive || state.phase == LoudnessMatchPhase.RESULT) {
+            stopAudition()
+            return
+        }
+        auditionEngine.startOrUpdateDbfs(
+            freqHz = state.freqHz,
+            dbfs = state.currentDbfs,
+            ear = state.ear,
+            pulsed = true,
+            leadSilenceMs = leadSilenceMs
+        )
     }
 
     override fun onCleared() {

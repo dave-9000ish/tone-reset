@@ -59,7 +59,8 @@ fun TuneScreen(
     onFreqChange: (EarChannel, Float) -> Unit,
     onNudgeFreq: (EarChannel, Float) -> Unit,
     onToggleRefTone: (Float?) -> Unit,
-    onStopAudition: () -> Unit
+    onStopAudition: () -> Unit,
+    onStartGuidedMatch: (EarChannel) -> Unit
 ) {
     val activeFreq = settings.freqForEar(tuneEar)
     val logMin = ln(TherapySettings.MIN_FREQ_HZ.toDouble())
@@ -90,6 +91,41 @@ fun TuneScreen(
             style = MaterialTheme.typography.bodyMedium,
             color = ToneColors.TextSecondary
         )
+
+        // Guided Audiologist Pitch Match Card
+        Card(
+            colors = CardDefaults.cardColors(containerColor = ToneColors.Surface),
+            shape = RoundedCornerShape(18.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .border(1.dp, ToneColors.CyanLower.copy(alpha = 0.45f), RoundedCornerShape(18.dp))
+        ) {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    text = "Guided Audiologist Pitch Match",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = ToneColors.CyanLower
+                )
+                Text(
+                    text = "Compares two tones back-to-back (Tone 1 vs Tone 2) with optional contralateral Right-ear playback and an octave check.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = ToneColors.TextSecondary
+                )
+                Button(
+                    onClick = { onStartGuidedMatch(tuneEar) },
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = ToneColors.CyanLower,
+                        contentColor = ToneColors.Background
+                    )
+                ) {
+                    Text("Start Guided Test (${tuneEar.label} Ear)", fontWeight = FontWeight.Bold)
+                }
+            }
+        }
 
         // Ear Selector + Link Card
         Card(
