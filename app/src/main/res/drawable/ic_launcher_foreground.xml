@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Four bracketing CR tone bars around center fT line -->
+    <path
+        android:fillColor="#4DD0E1"
+        android:pathData="M28,44a3,3 0 0,1 6,0v20a3,3 0 0,1 -6,0z" />
+    <path
+        android:fillColor="#4DD0E1"
+        android:pathData="M39,34a3,3 0 0,1 6,0v40a3,3 0 0,1 -6,0z" />
+    <path
+        android:fillColor="#FFB74D"
+        android:pathData="M52,27a2,2 0 0,1 4,0v54a2,2 0 0,1 -4,0z" />
+    <path
+        android:fillColor="#9FA8DA"
+        android:pathData="M63,34a3,3 0 0,1 6,0v40a3,3 0 0,1 -6,0z" />
+    <path
+        android:fillColor="#9FA8DA"
+        android:pathData="M74,44a3,3 0 0,1 6,0v20a3,3 0 0,1 -6,0z" />
+</vector>
