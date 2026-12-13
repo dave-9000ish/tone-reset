@@ -2,6 +2,15 @@
 
 An Android (Kotlin + Jetpack Compose) sound-therapy app implementing **Acoustic Coordinated Reset (CR) Neuromodulation** and **Notched Pink Noise** for tonal tinnitus, with independent Left/Right pitch matching and per-tone loudness calibration.
 
+## How It Works & Clinical Evidence
+
+- **What it does:**
+  - **Acoustic Coordinated Reset (CR) Neuromodulation** plays 4 pure tones bracketing your tinnitus pitch (`fT`) in randomized 3-ON / 2-OFF cycles (~1.5 Hz), designed to disrupt pathological neural synchrony in the auditory cortex.
+  - **Notched Pink Noise** (inspired by Tailor-Made Notched Music Training / TMNMT) filters out a narrow band around `fT` so adjacent frequencies stimulate lateral inhibition.
+- **Early positive pilot study (Tass et al., 2012 — *RESET*):** A small, single-blind proof-of-concept trial (*n* = 63) reported significant reductions in perceived loudness and Tinnitus Questionnaire scores alongside EEG changes (later refined mathematically with ERB spacing in Tass, Silchenko & Popelka, 2019).
+- **Larger independent trial showing no effect (Hoare/Hall et al. — *RESET2*):** A larger, independent, double-blind UK NIHR randomized controlled trial found **no statistically significant difference** between active Acoustic CR and a placebo sound control at 12 weeks (*p* = 0.85).
+- **Bottom line / Clinical consensus:** Systematic reviews and bodies such as NICE rate the overall evidence quality as **low / inconclusive**. The approach is safe and well-tolerated when played softly, and some individuals report relief, but clinical benefit is **unproven and potentially marginal** (or placebo-driven). Intended for **tonal** tinnitus only.
+
 ## Features
 
 - **Acoustic CR Neuromodulation (`48 kHz` stereo float PCM):**

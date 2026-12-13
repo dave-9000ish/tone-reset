@@ -23,16 +23,21 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Stop
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
@@ -41,6 +46,9 @@ import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -62,7 +70,7 @@ import kotlin.math.exp
 import kotlin.math.ln
 import kotlin.math.roundToInt
 
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun TherapyScreen(
     settings: TherapySettings,
@@ -85,6 +93,7 @@ fun TherapyScreen(
         settings.rightTinnitusFreqHz,
         settings.spacingModel
     )
+    var showInfoSheet by remember { mutableStateOf(false) }
 
     Column(
         modifier = Modifier
@@ -93,17 +102,30 @@ fun TherapyScreen(
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        Column {
-            Text(
-                text = "ToneReset",
-                style = MaterialTheme.typography.headlineMedium,
-                color = ToneColors.TextPrimary
-            )
-            Text(
-                text = "Target pitch: ${settings.formatPitchSummary()}",
-                style = MaterialTheme.typography.bodyMedium,
-                color = ToneColors.AmberCenter
-            )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column {
+                Text(
+                    text = "ToneReset",
+                    style = MaterialTheme.typography.headlineMedium,
+                    color = ToneColors.TextPrimary
+                )
+                Text(
+                    text = "Target pitch: ${settings.formatPitchSummary()}",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = ToneColors.AmberCenter
+                )
+            }
+            IconButton(onClick = { showInfoSheet = true }) {
+                Icon(
+                    imageVector = Icons.Rounded.Info,
+                    contentDescription = "About & Clinical Evidence",
+                    tint = ToneColors.TextSecondary
+                )
+            }
         }
 
         SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
@@ -455,6 +477,86 @@ fun TherapyScreen(
                 }
             }
         }
+    }
+
+    if (showInfoSheet) {
+        ModalBottomSheet(
+            onDismissRequest = { showInfoSheet = false },
+            containerColor = ToneColors.Surface,
+            contentColor = ToneColors.TextPrimary
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Text(
+                    text = "How It Works & Clinical Evidence",
+                    style = MaterialTheme.typography.headlineMedium,
+                    color = ToneColors.TextPrimary
+                )
+
+                InfoSectionCard(
+                    title = "What ToneReset Does",
+                    accent = ToneColors.CyanLower,
+                    body = "• Acoustic Coordinated Reset (CR): Plays 4 pure tones bracketing your tinnitus pitch (fT) in randomized 3-ON / 2-OFF cycles (~1.5 Hz) to try to disrupt synchronized firing in the auditory cortex.\n• Notched Pink Noise: Filters out a narrow band around fT so neighboring frequencies stimulate lateral inhibition."
+                )
+
+                InfoSectionCard(
+                    title = "What the Clinical Studies Show",
+                    accent = ToneColors.AmberCenter,
+                    body = "• Early pilot (Tass et al., 2012 — RESET, n = 63, single-blind): Reported promising drops in perceived loudness and tinnitus severity, plus EEG changes.\n• Independent follow-up (RESET2, Hoare/Hall et al., double-blind): Found no statistically significant difference vs. a placebo sound control at 12 weeks (p = 0.85).\n• Consensus (NICE / systematic reviews): Safe and well-tolerated, but overall evidence is low / inconclusive. Any benefit may be marginal, variable, or placebo-related — treat this as a low-risk personal experiment, not a proven cure."
+                )
+
+                InfoSectionCard(
+                    title = "Listening Safety & Medical Note",
+                    accent = ToneColors.LavenderUpper,
+                    body = "Keep volume softly audible (just above threshold). Intended for chronic tonal tinnitus only. Sudden-onset, unilateral/asymmetric, or pulsatile tinnitus should be evaluated by an audiologist or ENT."
+                )
+
+                Button(
+                    onClick = { showInfoSheet = false },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 4.dp, bottom = 16.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = ToneColors.CyanLower,
+                        contentColor = ToneColors.Background
+                    )
+                ) {
+                    Text("Close", fontWeight = FontWeight.SemiBold)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun InfoSectionCard(
+    title: String,
+    accent: androidx.compose.ui.graphics.Color,
+    body: String
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(ToneColors.SurfaceElevated, RoundedCornerShape(14.dp))
+            .border(1.dp, ToneColors.Outline, RoundedCornerShape(14.dp))
+            .padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleMedium,
+            color = accent
+        )
+        Text(
+            text = body,
+            style = MaterialTheme.typography.bodyMedium,
+            color = ToneColors.TextPrimary
+        )
     }
 }
 
