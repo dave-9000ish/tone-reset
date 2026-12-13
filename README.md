@@ -26,6 +26,10 @@ An Android (Kotlin + Jetpack Compose) sound-therapy app implementing **Acoustic 
   - Manual Left/Right dB trim (`-24 dB` to `+12 dB`) with per-tone auditioning, `Flat (0 dB)` and `Left HF Boost` presets, plus Notched Noise L/R balance.
 - **Background Playback & Tracking (`Log`):**
   - `mediaPlayback` foreground service with ongoing notification controls, audio-focus handling, automatic pause on headphone disconnect, session timer, daily loudness/annoyance check-ins with a trend chart, and an optional **Objective Loudness Match (`dB SL`)** using the Henry & Meikle ascending threshold-to-match protocol.
+- **Web Companion, Encrypted Sync & Anonymous Trial Study:**
+  - Cross-platform web companion at [`https://tonereset.9000ish.uk`](https://tonereset.9000ish.uk).
+  - **E2E Encrypted Sync:** Optional `TR-...` Sync Codes derive 256-bit `AES-GCM` keys via `HKDF-SHA256` on-device so encrypted vaults sync between Android and the web companion without exposing plaintext data to the server.
+  - **Strictly Anonymous UK/EU Trial Study & Exports:** Optional opt-in contributes coarse (`100 Hz` bucketed, `day_offset`-only) outcome metrics to **Community Aggregate Outcomes** (with one-tap study deletion), alongside local JSON/CSV export via the Android Share Sheet.
 
 ## Building
 

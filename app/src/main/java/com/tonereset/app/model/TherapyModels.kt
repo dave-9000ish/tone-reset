@@ -131,3 +131,23 @@ data class SymptomEntry(
     val matchedSlDb: Int? = null,
     val matchedSlFreqHz: Float? = null
 )
+
+data class SyncPrivacyState(
+    val syncCode: String? = null,
+    val lastSyncDay: String? = null,
+    val studyOptIn: Boolean = false,
+    val studyId: String? = null,
+    val studyDeleteToken: String? = null,
+    val studyBaselineMs: Long? = null
+)
+
+data class CommunityStats(
+    val ready: Boolean,
+    val participantCount: Int,
+    val totalCheckins: Int,
+    val minRequired: Int,
+    val baselineLoudness: Double = 0.0,
+    val latestLoudness: Double = 0.0,
+    val baselineAnnoyance: Double = 0.0,
+    val latestAnnoyance: Double = 0.0
+)

@@ -2,6 +2,7 @@ package com.tonereset.app.ui
 
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
 import com.tonereset.app.audio.AuditionEngine
 import com.tonereset.app.audio.BalanceDirection
 import com.tonereset.app.audio.CalibrationController
@@ -14,12 +15,16 @@ import com.tonereset.app.audio.PitchMatchController
 import com.tonereset.app.audio.PitchMatchPhase
 import com.tonereset.app.audio.PitchMatchUiState
 import com.tonereset.app.audio.ToneFrequencyCalculator
+import com.tonereset.app.data.CryptoSync
+import com.tonereset.app.data.SyncApiClient
 import com.tonereset.app.data.ToneResetRepository
+import com.tonereset.app.model.CommunityStats
 import com.tonereset.app.model.EarChannel
 import com.tonereset.app.model.PlaybackState
 import com.tonereset.app.model.SessionRecord
 import com.tonereset.app.model.SpacingModel
 import com.tonereset.app.model.SymptomEntry
+import com.tonereset.app.model.SyncPrivacyState
 import com.tonereset.app.model.TherapyMode
 import com.tonereset.app.model.TherapySettings
 import com.tonereset.app.model.ToneGainDb
@@ -27,6 +32,7 @@ import com.tonereset.app.service.TherapyServiceController
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 
 class ToneResetViewModel(application: Application) : AndroidViewModel(application) {
 
@@ -36,14 +42,24 @@ class ToneResetViewModel(application: Application) : AndroidViewModel(applicatio
     val settings: StateFlow<TherapySettings> = repo.settings
     val sessions: StateFlow<List<SessionRecord>> = repo.sessions
     val symptoms: StateFlow<List<SymptomEntry>> = repo.symptoms
+    val syncPrivacy: StateFlow<SyncPrivacyState> = repo.syncPrivacy
     val playbackState: StateFlow<PlaybackState> = TherapyServiceController.playbackState
     val isAuditioning: StateFlow<Boolean> = auditionEngine.isPlaying
 
     private val _tuneEar = MutableStateFlow(EarChannel.LEFT)
     val tuneEar: StateFlow<EarChannel> = _tuneEar.asStateFlow()
 
-    private val _tuneAuditionLevel = MutableStateFlow(0.65f)
+    private val _tuneAuditionLevel = MutableStateFlow(0.30f)
     val tuneAuditionLevel: StateFlow<Float> = _tuneAuditionLevel.asStateFlow()
+
+    private val _syncFeedback = MutableStateFlow("")
+    val syncFeedback: StateFlow<String> = _syncFeedback.asStateFlow()
+
+    private val _isSyncBusy = MutableStateFlow(false)
+    val isSyncBusy: StateFlow<Boolean> = _isSyncBusy.asStateFlow()
+
+    private val _communityStats = MutableStateFlow<CommunityStats?>(null)
+    val communityStats: StateFlow<CommunityStats?> = _communityStats.asStateFlow()
 
     private val _auditionEar = MutableStateFlow(EarChannel.BOTH)
     val auditionEar: StateFlow<EarChannel> = _auditionEar.asStateFlow()
@@ -306,15 +322,25 @@ class ToneResetViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun addSymptomEntry(loudness: Int, annoyance: Int, note: String) {
+        val sl = _pendingMatchedSlDb.value
+        val slFreq = _pendingMatchedSlFreqHz.value
         repo.addSymptomEntry(
             loudness = loudness,
             annoyance = annoyance,
             note = note,
-            matchedSlDb = _pendingMatchedSlDb.value,
-            matchedSlFreqHz = _pendingMatchedSlFreqHz.value
+            matchedSlDb = sl,
+            matchedSlFreqHz = slFreq
         )
         _pendingMatchedSlDb.value = null
         _pendingMatchedSlFreqHz.value = null
+
+        val savedEntry = repo.symptoms.value.firstOrNull()
+        if (syncPrivacy.value.syncCode != null) {
+            pushEncryptedVault(quiet = true)
+        }
+        if (syncPrivacy.value.studyOptIn && savedEntry != null) {
+            viewModelScope.launch { submitAnonymousEntry(savedEntry) }
+        }
     }
 
     fun deleteSymptomEntry(id: Long) {
@@ -604,6 +630,148 @@ class ToneResetViewModel(application: Application) : AndroidViewModel(applicatio
     fun dismissLoudnessMatch() {
         stopAudition()
         _loudnessMatchState.value = loudnessMatchController.dismiss()
+    }
+
+    fun enableEncryptedSync() {
+        val code = CryptoSync.generateSyncCode()
+        repo.updateSyncPrivacy { it.copy(syncCode = code) }
+        pushEncryptedVault(quiet = false)
+    }
+
+    fun pushEncryptedVault(quiet: Boolean = false) {
+        val code = syncPrivacy.value.syncCode ?: return
+        viewModelScope.launch {
+            if (!quiet) _isSyncBusy.value = true
+            runCatching {
+                val keys = CryptoSync.deriveVaultKeys(code)
+                val blob = CryptoSync.encryptVaultPayload(keys.aesKeyBytes, repo.exportCanonicalVaultJson())
+                SyncApiClient.putVault(keys.vaultId, keys.authToken, blob).getOrThrow()
+            }.onSuccess { updatedDay ->
+                repo.updateSyncPrivacy { it.copy(lastSyncDay = updatedDay) }
+                if (!quiet) _syncFeedback.value = "Encrypted vault synced ($updatedDay)."
+            }.onFailure { err ->
+                if (!quiet) _syncFeedback.value = "Sync error: ${err.message}"
+            }
+            if (!quiet) _isSyncBusy.value = false
+        }
+    }
+
+    fun pullEncryptedVault(codeOverride: String? = null, onResult: ((Result<Unit>) -> Unit)? = null) {
+        val code = codeOverride?.trim() ?: syncPrivacy.value.syncCode ?: return
+        viewModelScope.launch {
+            _isSyncBusy.value = true
+            val res = runCatching {
+                val keys = CryptoSync.deriveVaultKeys(code)
+                val remote = SyncApiClient.getVault(keys.vaultId, keys.authToken).getOrThrow()
+                val plaintext = CryptoSync.decryptVaultPayload(keys.aesKeyBytes, remote.ivB64, remote.ciphertextB64)
+                repo.importCanonicalVaultJson(plaintext)
+                repo.updateSyncPrivacy { it.copy(syncCode = code, lastSyncDay = remote.updatedDay) }
+            }
+            res.onSuccess {
+                _syncFeedback.value = "Restored encrypted vault from cloud."
+            }.onFailure { err ->
+                if (codeOverride == null) _syncFeedback.value = "Restore error: ${err.message}"
+            }
+            _isSyncBusy.value = false
+            onResult?.invoke(res)
+        }
+    }
+
+    fun deleteCloudVault() {
+        val code = syncPrivacy.value.syncCode ?: return
+        viewModelScope.launch {
+            _isSyncBusy.value = true
+            runCatching {
+                val keys = CryptoSync.deriveVaultKeys(code)
+                SyncApiClient.deleteVault(keys.vaultId, keys.authToken).getOrThrow()
+            }.onSuccess {
+                repo.updateSyncPrivacy { it.copy(syncCode = null, lastSyncDay = null) }
+                _syncFeedback.value = "Cloud encrypted vault deleted. Local data kept."
+            }.onFailure { err ->
+                _syncFeedback.value = "Delete error: ${err.message}"
+            }
+            _isSyncBusy.value = false
+        }
+    }
+
+    fun optInAnonymousStudy() {
+        val earliest = symptoms.value.minOfOrNull { it.timestampMs } ?: System.currentTimeMillis()
+        repo.updateSyncPrivacy { s ->
+            s.copy(
+                studyOptIn = true,
+                studyId = s.studyId ?: CryptoSync.generateRandomHex(32),
+                studyDeleteToken = s.studyDeleteToken ?: CryptoSync.generateRandomHex(32),
+                studyBaselineMs = s.studyBaselineMs ?: earliest
+            )
+        }
+        _syncFeedback.value = "Opted in to anonymous trial study."
+    }
+
+    fun shareExistingCheckinsAnonymously() {
+        val list = symptoms.value
+        if (!syncPrivacy.value.studyOptIn || list.isEmpty()) return
+        viewModelScope.launch {
+            _isSyncBusy.value = true
+            var okCount = 0
+            list.forEach { entry ->
+                if (submitAnonymousEntry(entry).isSuccess) okCount++
+            }
+            _syncFeedback.value = "Shared $okCount anonymized check-ins."
+            _isSyncBusy.value = false
+            refreshCommunityStats()
+        }
+    }
+
+    fun revokeAndDeleteStudyData() {
+        val st = syncPrivacy.value
+        viewModelScope.launch {
+            _isSyncBusy.value = true
+            if (st.studyId != null && st.studyDeleteToken != null) {
+                SyncApiClient.deleteStudyParticipant(st.studyId, st.studyDeleteToken)
+            }
+            repo.updateSyncPrivacy {
+                it.copy(
+                    studyOptIn = false,
+                    studyId = null,
+                    studyDeleteToken = null,
+                    studyBaselineMs = null
+                )
+            }
+            _syncFeedback.value = "Anonymous study data deleted from server."
+            _isSyncBusy.value = false
+            refreshCommunityStats()
+        }
+    }
+
+    fun refreshCommunityStats() {
+        viewModelScope.launch {
+            SyncApiClient.fetchCommunityStats()
+                .onSuccess { _communityStats.value = it }
+                .onFailure { _communityStats.value = null }
+        }
+    }
+
+    fun exportJsonText(): String = repo.exportCanonicalVaultJson()
+    fun exportCsvText(): String = repo.exportCsv()
+
+    private suspend fun submitAnonymousEntry(entry: SymptomEntry): Result<Unit> {
+        val st = syncPrivacy.value
+        val studyId = st.studyId ?: return Result.failure(IllegalStateException("No studyId"))
+        val deleteToken = st.studyDeleteToken ?: return Result.failure(IllegalStateException("No token"))
+        val baseline = st.studyBaselineMs ?: entry.timestampMs
+        val cumMin = (sessions.value.sumOf { it.durationSeconds } / 60L).toInt()
+        val payload = CryptoSync.buildAnonymousStudyJson(
+            studyId = studyId,
+            clientEntryId = entry.id.toString(),
+            baselineTimestampMs = baseline,
+            entryTimestampMs = entry.timestampMs,
+            settings = settings.value,
+            loudness = entry.loudness,
+            annoyance = entry.annoyance,
+            matchedSlDb = entry.matchedSlDb,
+            cumulativeMinutes = cumMin
+        )
+        return SyncApiClient.postStudyCheckin(deleteToken, payload)
     }
 
     private fun playLoudnessCurrentTone(leadSilenceMs: Int = 0) {

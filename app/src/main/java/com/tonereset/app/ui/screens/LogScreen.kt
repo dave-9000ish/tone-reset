@@ -41,8 +41,10 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.tonereset.app.model.CommunityStats
 import com.tonereset.app.model.SessionRecord
 import com.tonereset.app.model.SymptomEntry
+import com.tonereset.app.model.SyncPrivacyState
 import com.tonereset.app.ui.theme.ToneColors
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -53,13 +55,29 @@ import kotlin.math.roundToInt
 fun LogScreen(
     sessions: List<SessionRecord>,
     symptoms: List<SymptomEntry>,
+    syncPrivacy: SyncPrivacyState,
+    syncFeedback: String,
+    isSyncBusy: Boolean,
+    communityStats: CommunityStats?,
     pendingMatchedSlDb: Int?,
     pendingMatchedSlFreqHz: Float?,
     onStartLoudnessMatch: () -> Unit,
     onClearPendingLoudnessMatch: () -> Unit,
     onSaveSymptom: (Int, Int, String) -> Unit,
     onDeleteSymptom: (Long) -> Unit,
-    onDeleteSession: (Long) -> Unit
+    onDeleteSession: (Long) -> Unit,
+    onEnableSync: () -> Unit,
+    onOpenRestore: () -> Unit,
+    onCopySyncCode: (String) -> Unit,
+    onPushSync: () -> Unit,
+    onPullSync: () -> Unit,
+    onDeleteVault: () -> Unit,
+    onOpenConsent: () -> Unit,
+    onShareExistingStudy: () -> Unit,
+    onRevokeStudy: () -> Unit,
+    onRefreshStats: () -> Unit,
+    onExportJson: () -> Unit,
+    onExportCsv: () -> Unit
 ) {
     var loudness by remember { mutableIntStateOf(5) }
     var annoyance by remember { mutableIntStateOf(5) }
@@ -228,6 +246,203 @@ fun LogScreen(
                 } else {
                     SymptomTrendChart(chronological)
                 }
+            }
+        }
+
+        // Private Sync & Anonymous Trial Data Card
+        Card(
+            colors = CardDefaults.cardColors(containerColor = ToneColors.Surface),
+            shape = RoundedCornerShape(18.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .border(1.dp, ToneColors.Outline, RoundedCornerShape(18.dp))
+        ) {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text(
+                    text = "Private Sync & Anonymous Trial Data",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = ToneColors.TextPrimary
+                )
+                Text(
+                    text = "Data stays on this device by default. Share a TR-... Sync Code with tonereset.9000ish.uk, or opt in to the anonymous UK/EU study.",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = ToneColors.TextSecondary
+                )
+
+                // 1. E2E Encrypted Sync
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(ToneColors.SurfaceElevated, RoundedCornerShape(12.dp))
+                        .padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = "1. E2E Encrypted Sync (${if (syncPrivacy.syncCode != null) "Active" else "Local Only"})",
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = ToneColors.CyanLower
+                    )
+                    val code = syncPrivacy.syncCode
+                    if (code == null) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Button(
+                                onClick = onEnableSync,
+                                enabled = !isSyncBusy,
+                                modifier = Modifier.weight(1f),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = ToneColors.CyanLower.copy(alpha = 0.22f),
+                                    contentColor = ToneColors.CyanLower
+                                )
+                            ) { Text("Enable Sync") }
+                            OutlinedButton(
+                                onClick = onOpenRestore,
+                                enabled = !isSyncBusy,
+                                modifier = Modifier.weight(1f)
+                            ) { Text("Restore Code") }
+                        }
+                    } else {
+                        val masked = "${code.take(7)}••••${code.takeLast(4)}"
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = masked,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = ToneColors.TextPrimary
+                            )
+                            OutlinedButton(onClick = { onCopySyncCode(code) }) { Text("Copy") }
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            OutlinedButton(
+                                onClick = onPushSync,
+                                enabled = !isSyncBusy,
+                                modifier = Modifier.weight(1f)
+                            ) { Text("Push") }
+                            OutlinedButton(
+                                onClick = onPullSync,
+                                enabled = !isSyncBusy,
+                                modifier = Modifier.weight(1f)
+                            ) { Text("Pull") }
+                            OutlinedButton(
+                                onClick = onDeleteVault,
+                                enabled = !isSyncBusy,
+                                modifier = Modifier.weight(1f)
+                            ) { Text("Delete", color = ToneColors.CoralDanger) }
+                        }
+                    }
+                }
+
+                // 2. Anonymous Trial Study
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(ToneColors.SurfaceElevated, RoundedCornerShape(12.dp))
+                        .padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = "2. Anonymous Trial Study (${if (syncPrivacy.studyOptIn) "Contributing" else "Off"})",
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = ToneColors.AmberCenter
+                    )
+                    if (!syncPrivacy.studyOptIn) {
+                        OutlinedButton(
+                            onClick = onOpenConsent,
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("Opt In to Anonymous Study") }
+                    } else {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            OutlinedButton(
+                                onClick = onShareExistingStudy,
+                                enabled = !isSyncBusy,
+                                modifier = Modifier.weight(1f)
+                            ) { Text("Share Existing") }
+                            OutlinedButton(
+                                onClick = onRevokeStudy,
+                                enabled = !isSyncBusy,
+                                modifier = Modifier.weight(1f)
+                            ) { Text("Revoke & Delete", color = ToneColors.CoralDanger) }
+                        }
+                    }
+                }
+
+                // 3. Local Export
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = onExportJson,
+                        modifier = Modifier.weight(1f)
+                    ) { Text("Export JSON") }
+                    OutlinedButton(
+                        onClick = onExportCsv,
+                        modifier = Modifier.weight(1f)
+                    ) { Text("Export CSV") }
+                }
+
+                if (syncFeedback.isNotBlank()) {
+                    Text(
+                        text = syncFeedback,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = ToneColors.CyanLower
+                    )
+                }
+            }
+        }
+
+        // Community Aggregate Outcomes Card
+        Card(
+            colors = CardDefaults.cardColors(containerColor = ToneColors.Surface),
+            shape = RoundedCornerShape(18.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .border(1.dp, ToneColors.Outline, RoundedCornerShape(18.dp))
+        ) {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Community Outcomes",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = ToneColors.TextPrimary
+                    )
+                    OutlinedButton(onClick = onRefreshStats) { Text("Refresh") }
+                }
+                val statsText = when {
+                    communityStats == null -> "Tap Refresh to load aggregate study status."
+                    !communityStats.ready ->
+                        "Privacy threshold: ${communityStats.participantCount} / ${communityStats.minRequired} anonymous participants opted in. Aggregate outcomes unlock at ${communityStats.minRequired}+ participants."
+                    else ->
+                        "${communityStats.participantCount} participants (${communityStats.totalCheckins} check-ins) • Mean loudness: ${"%.1f".format(communityStats.baselineLoudness)} → ${"%.1f".format(communityStats.latestLoudness)}/10 • Mean annoyance: ${"%.1f".format(communityStats.baselineAnnoyance)} → ${"%.1f".format(communityStats.latestAnnoyance)}/10."
+                }
+                Text(
+                    text = statsText,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = ToneColors.TextSecondary
+                )
             }
         }
 

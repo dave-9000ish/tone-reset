@@ -1,9 +1,15 @@
 package com.tonereset.app
 
 import android.Manifest
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -39,6 +45,8 @@ import com.tonereset.app.ui.screens.CalibrationWizardDialog
 import com.tonereset.app.ui.screens.LogScreen
 import com.tonereset.app.ui.screens.LoudnessMatchWizardDialog
 import com.tonereset.app.ui.screens.PitchMatchWizardDialog
+import com.tonereset.app.ui.screens.RestoreVaultDialog
+import com.tonereset.app.ui.screens.StudyConsentDialog
 import com.tonereset.app.ui.screens.TherapyScreen
 import com.tonereset.app.ui.screens.TuneScreen
 import com.tonereset.app.ui.theme.ToneColors
@@ -78,9 +86,25 @@ private fun ToneResetApp(vm: ToneResetViewModel = viewModel()) {
     val loudnessMatchState by vm.loudnessMatchState.collectAsStateWithLifecycle()
     val pendingMatchedSlDb by vm.pendingMatchedSlDb.collectAsStateWithLifecycle()
     val pendingMatchedSlFreqHz by vm.pendingMatchedSlFreqHz.collectAsStateWithLifecycle()
+    val syncPrivacy by vm.syncPrivacy.collectAsStateWithLifecycle()
+    val syncFeedback by vm.syncFeedback.collectAsStateWithLifecycle()
+    val isSyncBusy by vm.isSyncBusy.collectAsStateWithLifecycle()
+    val communityStats by vm.communityStats.collectAsStateWithLifecycle()
 
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
+    var showConsentDialog by remember { mutableStateOf(false) }
+    var showRestoreDialog by remember { mutableStateOf(false) }
+    var restoreError by remember { mutableStateOf("") }
     val context = LocalContext.current
+
+    fun shareTextExport(subject: String, text: String) {
+        val intent = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_SUBJECT, subject)
+            putExtra(Intent.EXTRA_TEXT, text)
+        }
+        context.startActivity(Intent.createChooser(intent, subject))
+    }
 
     val notifLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
@@ -181,13 +205,35 @@ private fun ToneResetApp(vm: ToneResetViewModel = viewModel()) {
                 NavTab.LOG -> LogScreen(
                     sessions = sessions,
                     symptoms = symptoms,
+                    syncPrivacy = syncPrivacy,
+                    syncFeedback = syncFeedback,
+                    isSyncBusy = isSyncBusy,
+                    communityStats = communityStats,
                     pendingMatchedSlDb = pendingMatchedSlDb,
                     pendingMatchedSlFreqHz = pendingMatchedSlFreqHz,
                     onStartLoudnessMatch = { vm.startLoudnessMatch() },
                     onClearPendingLoudnessMatch = { vm.clearPendingLoudnessMatch() },
                     onSaveSymptom = { l, a, n -> vm.addSymptomEntry(l, a, n) },
                     onDeleteSymptom = { vm.deleteSymptomEntry(it) },
-                    onDeleteSession = { vm.deleteSessionRecord(it) }
+                    onDeleteSession = { vm.deleteSessionRecord(it) },
+                    onEnableSync = { vm.enableEncryptedSync() },
+                    onOpenRestore = {
+                        restoreError = ""
+                        showRestoreDialog = true
+                    },
+                    onCopySyncCode = { code ->
+                        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                        cm.setPrimaryClip(ClipData.newPlainText("ToneReset Sync Code", code))
+                    },
+                    onPushSync = { vm.pushEncryptedVault(quiet = false) },
+                    onPullSync = { vm.pullEncryptedVault() },
+                    onDeleteVault = { vm.deleteCloudVault() },
+                    onOpenConsent = { showConsentDialog = true },
+                    onShareExistingStudy = { vm.shareExistingCheckinsAnonymously() },
+                    onRevokeStudy = { vm.revokeAndDeleteStudyData() },
+                    onRefreshStats = { vm.refreshCommunityStats() },
+                    onExportJson = { shareTextExport("ToneReset Export (JSON)", vm.exportJsonText()) },
+                    onExportCsv = { shareTextExport("ToneReset Export (CSV)", vm.exportCsvText()) }
                 )
             }
         }
@@ -248,6 +294,30 @@ private fun ToneResetApp(vm: ToneResetViewModel = viewModel()) {
             onAttachResult = { vm.attachLoudnessMatchResult() },
             onRedoTest = { vm.startLoudnessMatch() },
             onDismiss = { vm.dismissLoudnessMatch() }
+        )
+    }
+
+    if (showConsentDialog) {
+        StudyConsentDialog(
+            onConfirmOptIn = {
+                vm.optInAnonymousStudy()
+                showConsentDialog = false
+            },
+            onDismiss = { showConsentDialog = false }
+        )
+    }
+
+    if (showRestoreDialog) {
+        RestoreVaultDialog(
+            isBusy = isSyncBusy,
+            errorText = restoreError,
+            onRestore = { code ->
+                vm.pullEncryptedVault(code) { res ->
+                    res.onSuccess { showRestoreDialog = false }
+                        .onFailure { restoreError = it.message ?: "Restore failed" }
+                }
+            },
+            onDismiss = { showRestoreDialog = false }
         )
     }
 }
